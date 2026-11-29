@@ -11,6 +11,8 @@
 
 命中后会调用 `event.stop_event()`，阻止后续插件和 LLM 继续处理。启用撤回时，`aiocqhttp` / OneBot 适配器会调用 `delete_msg`；QQ 官方群聊调用 API v2 群消息 DELETE 接口，文字子频道调用 `recall_message`。只尝试撤回当前命中的新消息，失败会记录日志，拦截继续生效。
 
+仅 @ 其他成员、没有 @ 机器人的消息跳过本插件检测、历史记录和撤回；同时 @ 机器人和其他成员时仍正常检测。判断依据是结构化 At 消息段及 QQ 原始事件的 mentions，不把正文中的普通 `@名字` 当成真正的提及；@全体成员不属于这一豁免。
+
 ### QQ 官方 Bot 的能力与验证
 
 QQ 官方 Bot 的 WebSocket（`qq_official`）和 Webhook（`qq_official_webhook`）收到的文字消息均走相同检测逻辑。插件使用可匹配空文本、多行文本的全消息正则入口，以高优先级运行；命中后停止后续事件处理，并调用 `should_call_llm(True)` 禁止本事件的默认 LLM 请求（AstrBot 的该参数表示“禁止”，不是“启用”）。默认不发送拦截提示。

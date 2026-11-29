@@ -21,7 +21,7 @@ except ImportError:  # AstrBot may load main.py as a standalone module.
 
 PLUGIN_NAME = "astrbot_plugin_keyword_matcher"
 PLUGIN_DISPLAY_NAME = "星盾·刷屏终结者"
-PLUGIN_VERSION = "1.11.0"
+PLUGIN_VERSION = "1.11.1"
 _VOLATILE_COMPONENT_KEYS = {"path", "time", "seq"}
 
 
@@ -342,6 +342,46 @@ class KeywordMatcherPlugin(Star):
     @filter.regex(r"(?s).*", priority=10000)
     async def on_all_message(self, event: AstrMessageEvent):
         """检查所有消息，命中刷屏规则后停止后续处理并尽力撤回。"""
+
+        # An explicit mention of another member is a conversation with them,
+        # unless the bot is also mentioned. Ignore it before updating history.
+        self_id = _value_from_event(event, "get_self_id")
+        mention_other = False
+        mention_bot = False
+        get_messages = getattr(event, "get_messages", None)
+        components = get_messages() if callable(get_messages) else []
+        for component in components or []:
+            data = _component_mapping(component)
+            kind = str(data.get("type", getattr(component, "type", ""))).lower().split(".")[-1]
+            content = data.get("data", data)
+            if kind != "at" or not isinstance(content, dict):
+                continue
+            target = str(content.get("qq", content.get("id", "")) or "")
+            if target in {"", "all", "0"}:
+                continue
+            if target == self_id or (
+                target == "qq_official"
+                and _value_from_event(event, "get_platform_name") in {"qq_official", "qq_official_webhook"}
+            ):
+                mention_bot = True
+            else:
+                mention_other = True
+        # QQ's normalized chain may omit mentions of other members. Use the
+        # structured raw mentions too, without treating literal @text as an At.
+        message_obj = getattr(event, "message_obj", None)
+        raw = message_obj.get("raw_message") if isinstance(message_obj, dict) else getattr(message_obj, "raw_message", None)
+        mentions = raw.get("mentions", []) if isinstance(raw, dict) else getattr(raw, "mentions", [])
+        for mention in mentions or []:
+            member = mention if isinstance(mention, dict) else vars(mention) if hasattr(mention, "__dict__") else None
+            target = str(member.get("id", "") if member is not None else getattr(mention, "id", ""))
+            is_you = member.get("is_you") if member is not None else getattr(mention, "is_you", None)
+            if is_you is True or (self_id and target == self_id):
+                mention_bot = True
+            elif target and target not in {"all", "0"}:
+                mention_other = True
+        if mention_other and not mention_bot:
+            logger.debug(f"[{PLUGIN_NAME}] skipped message addressed to another member")
+            return
 
         platform_id = _value_from_event(event, "get_platform_id")
         session_id = _value_from_event(event, "get_session_id")

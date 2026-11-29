@@ -218,6 +218,54 @@ class MainAdapterTests(unittest.TestCase):
     def make_plugin(self, **config):
         return self.main.KeywordMatcherPlugin(object(), config)
 
+    def test_mentions_of_other_members_are_not_detected_or_recalled(self):
+        for text in ("", "   ", "fuck", "重复消息"):
+            with self.subTest(text=text):
+                plugin = self.make_plugin()
+                event = FakeEvent(text, "at-other", components=[
+                    types.SimpleNamespace(toDict=lambda: {"type": "At", "qq": "other"}),
+                    FakePlainComponent(text),
+                ])
+                event.get_self_id = lambda: "bot"
+                asyncio.run(plugin.on_all_message(event))
+                asyncio.run(plugin.on_all_message(event))
+                self.assertFalse(event.stopped)
+                self.assertEqual(event.bot.api.calls, [])
+                self.assertEqual(plugin.detector._states, {})
+
+    def test_bot_mention_and_mixed_mentions_remain_detected(self):
+        for targets in (("bot",), ("other", "bot")):
+            with self.subTest(targets=targets):
+                plugin = self.make_plugin()
+                event = FakeEvent("fuck", "at-bot", components=[
+                    types.SimpleNamespace(toDict=lambda target=target: {"type": "At", "data": {"qq": target}})
+                    for target in targets
+                ])
+                event.get_self_id = lambda: "bot"
+                asyncio.run(plugin.on_all_message(event))
+                self.assertTrue(event.stopped)
+                self.assertEqual(event.bot.api.calls, [("delete_msg", {"message_id": "at-bot"})])
+
+    def test_official_raw_mentions_omitted_from_chain_are_respected(self):
+        for platform in ("qq_official", "qq_official_webhook"):
+            for as_dict in (False, True):
+                with self.subTest(platform=platform, as_dict=as_dict):
+                    plugin = self.make_plugin()
+                    event = QQOfficialEvent("fuck", "raw-at", platform)
+                    event.components = [FakePlainComponent("fuck")]
+                    mention = {"id": "other", "is_you": False}
+                    event.message_obj.raw_message = {"mentions": [mention]} if as_dict else types.SimpleNamespace(mentions=[types.SimpleNamespace(**mention)])
+                    asyncio.run(plugin.on_all_message(event))
+                    self.assertFalse(event.stopped)
+                    self.assertFalse(event.call_llm)
+
+    def test_plain_at_text_and_at_all_do_not_disable_detection(self):
+        for components in ([], [types.SimpleNamespace(toDict=lambda: {"type": "AtAll", "qq": "all"})]):
+            plugin = self.make_plugin()
+            event = FakeEvent("@other fuck", "plain-at", components=components)
+            asyncio.run(plugin.on_all_message(event))
+            self.assertTrue(event.stopped)
+
     def make_guild_event(self, platform="qq_official", **api_options):
         event = QQOfficialEvent("fuck", "current-message", platform)
         event.message_obj.raw_message = FakeGuildMessage()

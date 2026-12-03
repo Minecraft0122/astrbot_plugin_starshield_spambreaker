@@ -110,6 +110,27 @@ class SpamDetectorTests(unittest.TestCase):
         detector = self.make_detector(banned_words="傻逼")
         self.assertFalse(detector.check("group:user", "shape", timestamp=0).blocked)
 
+    def test_single_ascii_letter_keyword_does_not_match_ordinary_text(self):
+        detector = self.make_detector(banned_words=["t", "fuck", "操"])
+        self.assertFalse(
+            detector.check("group:user", "subserver emoji text", timestamp=0).blocked
+        )
+        self.assertFalse(detector.check("group:user", "t", timestamp=1).blocked)
+        self.assertEqual(
+            detector.check("group:user", "fuck", timestamp=2).reason,
+            "banned_keyword",
+        )
+        self.assertEqual(
+            detector.check("group:user", "操", timestamp=3).reason,
+            "banned_keyword",
+        )
+        self.assertEqual(
+            self.make_detector(banned_words=["7"]).check(
+                "group:user", "version 7", timestamp=4
+            ).reason,
+            "banned_keyword",
+        )
+
     def test_homophone_inside_a_larger_chinese_phrase_is_not_a_pinyin_match(self):
         detector = self.make_detector(banned_words="妈的")
         self.assertFalse(detector.check("group:user", "干嘛的", timestamp=0).blocked)

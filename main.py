@@ -21,7 +21,7 @@ except ImportError:  # AstrBot may load main.py as a standalone module.
 
 PLUGIN_NAME = "astrbot_plugin_keyword_matcher"
 PLUGIN_DISPLAY_NAME = "星盾·刷屏终结者"
-PLUGIN_VERSION = "1.11.1"
+PLUGIN_VERSION = "1.11.2"
 _VOLATILE_COMPONENT_KEYS = {"path", "time", "seq"}
 
 

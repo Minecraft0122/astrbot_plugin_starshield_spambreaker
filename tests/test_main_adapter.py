@@ -467,6 +467,13 @@ class MainAdapterTests(unittest.TestCase):
         self.assertFalse(event.call_llm)
         self.assertEqual(event.notices, [])
 
+    def test_single_letter_entry_does_not_recall_adapter_text(self):
+        plugin = self.make_plugin(banned_words=["t", "fuck"])
+        event = QQOfficialEvent("subserver emoji: t", "adapter-text")
+        asyncio.run(plugin.on_all_message(event))
+        self.assertFalse(event.stopped)
+        self.assertEqual(plugin._recalled_message_ids, {})
+
     def test_original_plain_keeps_trailing_blank_lines_after_waking_trim(self):
         plugin = self.make_plugin()
         event = QQOfficialEvent("正文" + "\n" * 8, "trailing-lines")

@@ -187,6 +187,18 @@ def _pinyin_forms(value: str, max_combinations: int) -> set[str]:
 class PinyinKeywordDetector:
     """Match configured Chinese keywords by literal text or pinyin spelling."""
 
+    @staticmethod
+    def _is_single_ascii_letter_keyword(word: str) -> bool:
+        """Ignore one-letter ASCII entries that match ordinary text by accident.
+
+        A stale or accidental entry such as ``t`` otherwise matches almost any
+        message through literal substring matching, including serialized emoji
+        and adapter text. Single-Han-character entries remain supported.
+        """
+
+        normalized = normalize_text(word).strip()
+        return len(normalized) == 1 and normalized.isascii() and normalized.isalpha()
+
     def __init__(self, config: Mapping[str, Any]):
         self.enabled = _as_bool(config.get("enable_pinyin_keywords"), default=True)
         self.max_combinations = _as_int(
@@ -209,13 +221,17 @@ class PinyinKeywordDetector:
             words = list(DEFAULT_BANNED_WORDS)
         self.words = tuple(dict.fromkeys(word.strip() for word in words if word.strip()))
         self.literal_forms = tuple(
-            (word, normalize_text(word), _compact_keyword_text(word))
+            (word, normalize_text(word), compact_word)
             for word in self.words
+            for compact_word in (_compact_keyword_text(word),)
             if normalize_text(word)
+            and not self._is_single_ascii_letter_keyword(word)
         )
         self.index: dict[str, str] = {}
         if self.enabled:
             for word in self.words:
+                if self._is_single_ascii_letter_keyword(word):
+                    continue
                 for form in _pinyin_forms(word, self.max_combinations):
                     self.index.setdefault(form, word)
 
